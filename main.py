@@ -186,12 +186,16 @@ class MultiHeadAttention(nn.Module):
         self.heads = nn.ModuleList(
             [SelfAttention(block_size, head_size) for _ in range(no_of_head)]
         )
+        self.projection = nn.Linear(no_of_emb_to_rep_char, no_of_emb_to_rep_char)
 
     def forward(self, x):
         outputs = []
         for head in self.heads:
             outputs.append(head(x))
-        return torch.concat(outputs, dim=-1)
+
+        outputs = torch.concat(outputs, dim=-1)
+        outputs = self.projection(outputs)
+        return outputs
 
 
 gpt_layer = GPTLanguageModel(vocab_size, no_of_embed_to_represent_char)
