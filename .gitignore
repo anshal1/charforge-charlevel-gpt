@@ -1,3 +1,4 @@
 test.py
 .venv
 gpt_model.pth
+gpt_model_word.pth
