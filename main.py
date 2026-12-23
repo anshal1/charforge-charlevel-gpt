@@ -2,6 +2,7 @@
 
 import math
 import os
+import random
 import sys
 
 import torch
@@ -48,6 +49,7 @@ data = torch.tensor(encode(text), dtype=torch.long)
 percentage = int(0.9 * len(data))
 train_data = data[:percentage]
 val_data = data[percentage:]
+val_text = text[percentage:]
 
 block_size = 64
 batch_size = 32
@@ -161,7 +163,9 @@ class MultiHeadAttention(nn.Module):
 
     def forward(self, x):
         outputs = []
-        normalized = self.layer_norm(x)
+        normalized = self.layer_norm(
+            x
+        )  # after passing through several layers, the value may become large, so we normalize them
         for head in self.heads:
             outputs.append(head(normalized))
 
@@ -200,7 +204,9 @@ class TransformerBlock(nn.Module):
     def forward(self, x):
         attention_output = self.multi_head_attention(x)
         normalize = self.layer_norm(attention_output)
-        x = attention_output + self.ffw(normalize)
+        x = attention_output + self.ffw(normalize)  # residual connection
+        # we do not want to loose important informations from the attention_output after the FFW finishes, so we add the
+        # attention output to the FFW output
         return x
 
 
@@ -220,7 +226,9 @@ class MultipleTransformerBlock(nn.Module):
 
     def forward(self, x):
         for block in self.blocks:
-            x = block(x)
+            x = block(
+                x
+            )  # the normaliztion in the MultiHeadAttention is due to this line of code, here x is passed through multiple layers and it's value may increase
         normalized = self.layer_norm(x)
         return self.language_model_head(normalized)
 
@@ -336,6 +344,15 @@ torch.save(gpt_layer.state_dict(), "gpt_model.pth")
 estimate_loss()
 estimate_loss(data_type="train")
 
-ix = torch.zeros(3, 1, dtype=torch.long, device=device)
-generated = gpt_layer.generate(ix)
+ctx_start_idx = random.randint(0, len(val_text) - block_size)
+start = (
+    sys.argv[2]
+    if len(sys.argv) >= 2
+    else val_text[ctx_start_idx : ctx_start_idx + block_size]
+)
+print(f"Starting: {start}")
+context = torch.tensor([encode(start)], dtype=torch.long, device=device)
+# print(context.shape)
+# ix = torch.zeros(3, 1, dtype=torch.long, device=device)
+generated = gpt_layer.generate(context)
 print(decode(generated[0].tolist()))
