@@ -2,3 +2,9 @@ test.py
 .venv
 gpt_model.pth
 gpt_model_word.pth
+data.pth
+text.pth
+__pycache__
+input.txt
+
+input_valid.txt
