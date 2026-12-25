@@ -4,6 +4,10 @@ A character-level Generative Pre-trained Transformer (GPT) implemented from scra
 
 The project focuses on understanding and implementing the core components of a Transformer-based language model without relying on pre-built Transformer architectures.
 
+## Other Implementations
+
+- [Word-Level GPT](./WORD_LEVEL_README.md) — GPT implementation using word-level tokenization, custom vocabulary management, and chunk-based dataset processing.
+
 ## Features
 
 - Character-level tokenization with custom vocabulary and encoding/decoding.
