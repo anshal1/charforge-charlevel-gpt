@@ -23,11 +23,12 @@ from tokenizer import decode, encode, pattern
 # globals
 is_train = len(sys.argv) >= 2 and sys.argv[1] == "t"
 device = "cuda" if torch.cuda.is_available() else "cpu"
+device = "cpu"
 end_of_text = "<|endoftext|>"
 itos, stoi, vocab_size = tokenizer.generate_vocab("../input.txt", "./vocab.json")
 end_of_text_idx = stoi[end_of_text]
-block_size = 32
-batch_size = 32
+block_size = 64
+batch_size = 64
 no_of_embed_to_represent_char = 48  # for char and word
 cycles = 1
 max_iters = 1000
@@ -187,7 +188,7 @@ def generate():
     start = (
         val_text[ctx_start_idx : ctx_start_idx + int(block_size / 2)]
         if len(sys.argv) < 3
-        else sys.argv[2].split(" ")
+        else re.findall(pattern, sys.argv[2])
     )
     print(f"Starting: {start}")
     context = torch.tensor([encode(start, stoi)], dtype=torch.long, device=device)
@@ -209,7 +210,6 @@ def read_chunk_data_set(data_set_file: str):
             if end_of_story != -1:
                 buffer += line[: end_of_story + len(end_of_text)]
                 no_of_stories_processed += 1
-                print(buffer)
                 stories.extend(re.findall(pattern, buffer))
                 buffer = line[end_of_story + len(end_of_text) :]
                 no_of_stories_processed += 1
@@ -219,6 +219,7 @@ def read_chunk_data_set(data_set_file: str):
                 training(stories)
                 stories = []
                 no_of_stories_processed = 0
+                break
 
         if len(stories) != 0:
             training(stories)
