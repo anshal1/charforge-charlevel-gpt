@@ -59,13 +59,15 @@ def format_word(curr: str, next: str | None):
             else:
                 return curr + " "
         else:
-            return curr + " "
+            return curr
 
     if next != None:
-        if len(next) == 1:
-            return curr
-        else:
+        if len(next) == 1 and not next.isalnum():
             return curr + " "
+        elif next.isalnum() and len(next) > 1:
+            return curr + " "
+        else:
+            return curr
     else:
         return curr
 
