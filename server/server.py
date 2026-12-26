@@ -2,12 +2,13 @@ import os
 
 import torch
 from flask import Flask
+from flask_cors import CORS
 
 from src.tokenizer import decode, encode, get_vocab
 from src.word_level import GPTLanguageModel
 
 app = Flask(__name__)
-
+CORS(app, resources={r"/*": {"origins": "*"}})
 
 vocab_path = os.path.join(os.path.curdir, "./src/vocab.json")
 input_path = os.path.join(os.path.curdir, "./src/input.txt")
@@ -39,10 +40,4 @@ def hello_word():
     story = decode(
         gpt.generate(context, end_of_text_idx=end_of_text_idx)[0].tolist(), itos
     )
-    return story
-
-
-@app.route("/story", methods=["POST"])
-def story():
-
-    return {"name": "Anshal Patel"}
+    return {"story": story}
