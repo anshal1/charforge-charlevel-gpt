@@ -1,6 +1,6 @@
 from torch import nn
 
-from gpt.attention import MultiHeadAttention
+from .attention import MultiHeadAttention
 
 
 class FeedForwardNetwork(nn.Module):

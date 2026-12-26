@@ -7,9 +7,8 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-import tokenizer
-from gpt.transformer import MultipleTransformerBlock
-from tokenizer import decode, encode, pattern
+from .gpt.transformer import MultipleTransformerBlock
+from .tokenizer import decode, encode, generate_vocab, pattern
 
 # print("PyTorch:", torch.__version__)
 # print("CUDA available:", torch.cuda.is_available())
@@ -21,12 +20,14 @@ from tokenizer import decode, encode, pattern
 #
 # sys.exit(0)
 # globals
+
+
 is_train = len(sys.argv) >= 2 and sys.argv[1] == "t"
 device = "cuda" if torch.cuda.is_available() else "cpu"
-device = "cpu"
 end_of_text = "<|endoftext|>"
-itos, stoi, vocab_size = tokenizer.generate_vocab("../input.txt", "./vocab.json")
-end_of_text_idx = stoi[end_of_text]
+if __name__ == "__main__":
+    itos, stoi, vocab_size = generate_vocab("../input.txt", "./vocab.json")
+    end_of_text_idx = stoi[end_of_text]
 block_size = 64
 batch_size = 64
 no_of_embed_to_represent_char = 48  # for char and word
@@ -39,10 +40,10 @@ class GPTLanguageModel(nn.Module):
     def __init__(
         self,
         vocab_size,
+        block_size,
         no_of_transformer_block=6,
         no_of_head=4,
         no_of_embed_to_represent_char=32,
-        block_size=block_size,
     ):
         super().__init__()
         self.block_size = block_size
@@ -83,7 +84,7 @@ class GPTLanguageModel(nn.Module):
         return logits, loss
 
     @torch.no_grad()
-    def generate(self, x, max_new_tokens=500):
+    def generate(self, x, end_of_text_idx, max_new_tokens=500):
         for _ in range(max_new_tokens):
             input = x[
                 :, -self.block_size :
@@ -104,15 +105,16 @@ class GPTLanguageModel(nn.Module):
         return x
 
 
-gpt_layer = GPTLanguageModel(
-    vocab_size,
-    no_of_embed_to_represent_char=no_of_embed_to_represent_char,
-    block_size=block_size,
-)
-gpt_layer = gpt_layer.to(device)
-if os.path.exists("./gpt_model_word.pth"):
-    gpt_layer.load_state_dict(torch.load("gpt_model_word.pth", map_location=device))
-optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.0003)
+if __name__ == "__main__":
+    gpt_layer = GPTLanguageModel(
+        vocab_size,
+        no_of_embed_to_represent_char=no_of_embed_to_represent_char,
+        block_size=block_size,
+    )
+    gpt_layer = gpt_layer.to(device)
+    if os.path.exists("./gpt_model_word.pth"):
+        gpt_layer.load_state_dict(torch.load("gpt_model_word.pth", map_location=device))
+    optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.0003)
 
 
 def training(text: list[str]):
@@ -194,7 +196,7 @@ def generate():
     context = torch.tensor([encode(start, stoi)], dtype=torch.long, device=device)
     # print(context.shape)
     # ix = torch.zeros(3, 1, dtype=torch.long, device=device)
-    generated = gpt_layer.generate(context)
+    generated = gpt_layer.generate(context, end_of_text_idx)
     print(decode(generated[0].tolist(), itos))
     gpt_layer.train()
 
@@ -225,10 +227,11 @@ def read_chunk_data_set(data_set_file: str):
             training(stories)
 
 
-if is_train:
-    print("Training Model")
-    read_chunk_data_set("../input.txt")
-    generate()
-else:
-    print("Generating")
-    generate()
+if __name__ == "__main__":
+    if is_train:
+        print("Training Model")
+        read_chunk_data_set("../input.txt")
+        generate()
+    else:
+        print("Generating")
+        generate()
