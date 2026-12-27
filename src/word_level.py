@@ -33,11 +33,11 @@ end_of_text = "<|endoftext|>"
 if __name__ == "__main__":
     itos, stoi, vocab_size = generate_vocab(input_path, vocab_path)
     end_of_text_idx = stoi[end_of_text]
-block_size = 12
-batch_size = 128
-no_of_embed_to_represent_char = 32  # for char and word
-cycles = 500
-max_iters = 100
+block_size = 64
+batch_size = 8
+no_of_embed_to_represent_char = 48  # for char and word
+cycles = 100
+max_iters = 500
 eval_interval = 500
 
 
@@ -119,7 +119,7 @@ if __name__ == "__main__":
     gpt_layer = gpt_layer.to(device)
     if os.path.exists(model_path):
         gpt_layer.load_state_dict(torch.load(model_path, map_location=device))
-    optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.003)
+    optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.0001)
 
     print(f"Total Parameters: {sum(p.numel() for p in gpt_layer.parameters())}")
 
@@ -162,15 +162,15 @@ def training(text: list[str], val_stories=None):
 
     for j in range(cycles):
         print(f"Iter: {j}")
-        if j >= cycles / 2:
-            optimizer.param_groups[0]["lr"] = 0.0003
+        # if j >= cycles / 2:
+        # optimizer.param_groups[0]["lr"] = 0.0003
         for i in range(max_iters):
             if i % eval_interval == 0:
+                optimizer.zero_grad(set_to_none=True)
                 estimate_loss()
                 estimate_loss(data_type="train")
             xb, yb = get_batch("train")
             _, loss = gpt_layer(xb, yb)
-            optimizer.zero_grad(set_to_none=True)
             if loss is not None:
                 loss.backward()
                 optimizer.step()
@@ -232,22 +232,28 @@ def read_chunk_data_set(data_set_file: str):
         stories_processed = 0
         buffer = ""
         for line in f:
-            if stories_processed >= 5000:
-                training(stories, val_stories)
+            # train with only 1000 stories
+            data_set = []
+            if stories_processed >= 2000:
+                random.shuffle(stories)
+                for story in stories:
+                    data_set.extend(re.findall(pattern, story))
+                training(data_set, val_stories)
                 stories = []
                 stories_processed = 0
                 buffer = ""
+                break
             end_of_story = line.find(end_of_text)
             if end_of_story == -1:
                 buffer += line
             else:
                 buffer += line
-                stories.extend(re.findall(pattern, buffer))
+                stories.append(buffer)
                 stories_processed += 1
                 buffer = ""
-        if stories_processed != 0:
-            training(stories, val_stories)
-            stories_processed = 0
+        # if stories_processed != 0:
+        #     training(stories, val_stories)
+        #     stories_processed = 0
 
 
 if __name__ == "__main__":
