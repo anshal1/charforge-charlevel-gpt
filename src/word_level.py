@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import re
@@ -21,18 +22,22 @@ from .tokenizer import decode, encode, generate_vocab, pattern
 # sys.exit(0)
 # globals
 
+vocab_path = os.path.join(os.path.curdir, "./src/vocab.json")
+input_path = os.path.join(os.path.curdir, "./src/input.txt")
+model_path = os.path.join(os.path.curdir, "./src/gpt_model_word.pth")
+input_valid_path = os.path.join(os.path.curdir, "./input_valid.txt")
 
 is_train = len(sys.argv) >= 2 and sys.argv[1] == "t"
 device = "cuda" if torch.cuda.is_available() else "cpu"
 end_of_text = "<|endoftext|>"
 if __name__ == "__main__":
-    itos, stoi, vocab_size = generate_vocab("../input.txt", "./vocab.json")
+    itos, stoi, vocab_size = generate_vocab(input_path, vocab_path)
     end_of_text_idx = stoi[end_of_text]
-block_size = 64
-batch_size = 64
-no_of_embed_to_represent_char = 48  # for char and word
-cycles = 1
-max_iters = 1000
+block_size = 12
+batch_size = 128
+no_of_embed_to_represent_char = 32  # for char and word
+cycles = 500
+max_iters = 100
 eval_interval = 500
 
 
@@ -112,25 +117,29 @@ if __name__ == "__main__":
         block_size=block_size,
     )
     gpt_layer = gpt_layer.to(device)
-    if os.path.exists("./gpt_model_word.pth"):
-        gpt_layer.load_state_dict(torch.load("gpt_model_word.pth", map_location=device))
-    optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.0003)
+    if os.path.exists(model_path):
+        gpt_layer.load_state_dict(torch.load(model_path, map_location=device))
+    optimizer = torch.optim.AdamW(gpt_layer.parameters(), lr=0.003)
+
+    print(f"Total Parameters: {sum(p.numel() for p in gpt_layer.parameters())}")
 
 
-def training(text: list[str]):
+def training(text: list[str], val_stories=None):
     print(text[:10])
     print("Training Started")
-    data = torch.tensor(encode(text, stoi), dtype=torch.long)
-    percentage = int(0.9 * len(data))
-    train_data = data[:percentage]
-    val_data = data[percentage:]
-    # not required after this, so clear the memory
+    print(f"Valid: {val_stories[:10] if val_stories != None else text[:10]}")
+    data = torch.tensor(encode(text, stoi))
+    valid_data = (
+        torch.tensor(encode(val_stories, stoi)) if val_stories != None else data
+    )
+    # percentage = int(0.9 * len(data))
+    train_data = data
 
     def get_batch(data_set_name: str):
-        data = train_data if data_set_name == "train" else val_data
-        ix = torch.randint(0, len(data) - block_size, (batch_size,))
-        x = torch.stack([data[i : i + block_size] for i in ix])
-        y = torch.stack([data[i + 1 : i + block_size + 1] for i in ix])
+        data = train_data if data_set_name == "train" else valid_data
+        idx = torch.randint(0, len(data) - block_size, (batch_size,))
+        x = torch.stack([data[i : i + block_size] for i in idx])
+        y = torch.stack([data[i + 1 : i + block_size + 1] for i in idx])
         x = x.to(device)
         y = y.to(device)
         return x, y
@@ -153,6 +162,8 @@ def training(text: list[str]):
 
     for j in range(cycles):
         print(f"Iter: {j}")
+        if j >= cycles / 2:
+            optimizer.param_groups[0]["lr"] = 0.0003
         for i in range(max_iters):
             if i % eval_interval == 0:
                 estimate_loss()
@@ -166,9 +177,9 @@ def training(text: list[str]):
                 if i % 100 == 0:
                     print(loss.item())
                 # save after every cycle
-        torch.save(gpt_layer.state_dict(), "./gpt_model_word.pth")
+        torch.save(gpt_layer.state_dict(), model_path)
 
-    torch.save(gpt_layer.state_dict(), "./gpt_model_word.pth")
+    torch.save(gpt_layer.state_dict(), model_path)
     estimate_loss()
     estimate_loss(data_type="train")
 
@@ -182,7 +193,7 @@ def generate():
     val_text = []
     ctx_start_idx = 0
     if len(sys.argv) < 3:
-        with open("../input_valid.txt") as f:
+        with open(input_valid_path) as f:
             for line in f:
                 val_text.extend(re.findall(pattern, line))
 
@@ -202,35 +213,47 @@ def generate():
 
 
 def read_chunk_data_set(data_set_file: str):
-    with open(data_set_file, "r") as f:
-        stories = []
-        max_stories = 500000
-        no_of_stories_processed = 0
+    val_stories = []
+    with open(input_valid_path, "r") as f:
         buffer = ""
         for line in f:
+            if len(val_stories) >= 1000:
+                break
             end_of_story = line.find(end_of_text)
-            if end_of_story != -1:
-                buffer += line[: end_of_story + len(end_of_text)]
-                no_of_stories_processed += 1
-                stories.extend(re.findall(pattern, buffer))
-                buffer = line[end_of_story + len(end_of_text) :]
-                no_of_stories_processed += 1
+            if end_of_story == -1:
+                buffer += line
             else:
                 buffer += line
-            if no_of_stories_processed >= max_stories:
-                training(stories)
-                stories = []
-                no_of_stories_processed = 0
-                break
+                val_stories.extend(re.findall(pattern, buffer))
+                buffer = ""
 
-        if len(stories) != 0:
-            training(stories)
+    with open(data_set_file, "r") as f:
+        stories = []
+        stories_processed = 0
+        buffer = ""
+        for line in f:
+            if stories_processed >= 5000:
+                training(stories, val_stories)
+                stories = []
+                stories_processed = 0
+                buffer = ""
+            end_of_story = line.find(end_of_text)
+            if end_of_story == -1:
+                buffer += line
+            else:
+                buffer += line
+                stories.extend(re.findall(pattern, buffer))
+                stories_processed += 1
+                buffer = ""
+        if stories_processed != 0:
+            training(stories, val_stories)
+            stories_processed = 0
 
 
 if __name__ == "__main__":
     if is_train:
         print("Training Model")
-        read_chunk_data_set("../input.txt")
+        read_chunk_data_set(input_path)
         generate()
     else:
         print("Generating")
